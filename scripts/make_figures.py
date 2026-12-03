@@ -57,6 +57,10 @@ def summarise_group(runs):
     succ = sum(r["eval"]["successes"] for r in runs)
     n = sum(r["eval"]["n_episodes"] for r in runs)
     lo, hi = wilson_interval(succ, n)
+    # The seed mean equals the pooled rate when every seed has the same number of
+    # episodes; guard against float rounding putting it a hair outside.
+    m = float(np.mean(rates))
+    lo, hi = min(lo, m), max(hi, m)
     out = {
         "n_seeds": len(runs),
         "success_mean": float(np.mean(rates)),
@@ -149,13 +153,17 @@ def fig_iot(S):
             ys = [s["success_mean"] for _, s in rows]
             e = np.array([[s["success_mean"] - s["ci_low"], s["ci_high"] - s["success_mean"]] for _, s in rows]).T
             ax.errorbar(xs, ys, yerr=e, marker="o", ms=4, capsize=2, color=col, label=lab)
+            dy = 5 if exp == "bandwidth" else -11  # keep the two series' labels apart
             for (v, s), x, y in zip(rows, xs, ys):
-                ax.annotate(f"{v:g}", (x, y), textcoords="offset points", xytext=(3, 4), fontsize=6, color=col)
+                ax.annotate(f"{v:g}", (x, y), textcoords="offset points", xytext=(3, dy), fontsize=6,
+                            color="#333333")
     _, rows = table(S, "quantise")
     for v, s in rows:
         if v != 32:
             ax.errorbar([s["uplink_bytes_per_update"] / 1e3], [s["success_mean"]], yerr=err(s), marker="s",
-                        ms=5, color=C["alt2"], capsize=2, label=f"dense, {v}-bit" if v == 16 else f"dense, {v}-bit")
+                        ms=5, color=C["alt2"], capsize=2, label="dense, quantised" if v == 16 else None)
+            ax.annotate(f"{v}-bit", (s["uplink_bytes_per_update"] / 1e3, s["success_mean"]),
+                        textcoords="offset points", xytext=(-6, -14), fontsize=6, color="#333333")
     ax.set_xscale("log")
     ax.set_xlabel("Uplink per client update (kB, log)")
     ax.set_title("(a) Bandwidth cap")
@@ -230,18 +238,18 @@ def fig_chunking(S):
     if not rows:
         return
     fig, ax = plt.subplots(figsize=(4.2, 2.9))
-    xs = [s["inference_flops_per_episode"] / 1e6 for _, s in rows]
+    xs = [v for v, _ in rows]
     ax.errorbar(xs, [s["success_mean"] for _, s in rows],
                 yerr=np.array([[s["success_mean"] - s["ci_low"], s["ci_high"] - s["success_mean"]] for _, s in rows]).T,
                 marker="o", capsize=2, color=C["fedavg"])
-    for (v, s), x in zip(rows, xs):
-        ax.annotate(f"n_action_steps={v}", (x, s["success_mean"]), textcoords="offset points",
-                    xytext=(4, -10), fontsize=6.5)
-    ax.set_xscale("log")
-    ax.set_xlabel("Inference MFLOPs per episode (log)")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(xs)
+    ax.set_xticklabels([f"{v}\n{s['forward_passes_per_episode']:.0f} passes\n{s['inference_flops_per_episode'] / 1e6:.1f} MFLOP"
+                        for v, s in rows], fontsize=6.5)
+    ax.set_xlabel("Actions executed per forward pass (n_action_steps)")
     ax.set_ylabel("Success rate")
     ax.set_ylim(-0.03, 1.05)
-    ax.set_title("Action chunking: inference energy vs control quality")
+    ax.set_title("Action chunking: inference compute vs success")
     fig.tight_layout()
     fig.savefig(FIG / "fig3_chunking.png")
     plt.close(fig)
@@ -252,21 +260,32 @@ def fig_embodiment(S):
     if not fed:
         return
     embs = list(fed["per_embodiment"])
-    fig, ax = plt.subplots(figsize=(7.0, 3.0))
-    w = 0.27
-    x = np.arange(len(embs))
     loc = S.get(("embodiment", "embodiment_mode", json.dumps("mixed"), "local"))
     cen = S.get(("embodiment", "embodiment_mode", json.dumps("mixed"), "centralised"))
-    ax.bar(x - w, [cen["per_embodiment"][e] for e in embs], w, color=C["centralised"], label=LABEL["centralised"])
-    ax.bar(x, [fed["per_embodiment"][e] for e in embs], w, color=C["fedavg"], label="FedAvg")
-    if loc and loc.get("per_robot_success"):
-        ax.bar(x + w, loc["per_robot_success"][: len(embs)], w, color=C["local"], label="Local only")
+    # Episodes behind each bar: every body gets 1/7 of the fleet evaluation per seed;
+    # a local robot is evaluated alone on its own body.
+    n_fleet = fed["episodes"] // len(embs)
+    n_local = loc["episodes"] // len(embs) if loc else 0
+    fig, ax = plt.subplots(figsize=(7.0, 3.2))
+    w = 0.26
+    x = np.arange(len(embs))
+    bars = [(cen and [cen["per_embodiment"][e] for e in embs], n_fleet, -w, "centralised", LABEL["centralised"]),
+            ([fed["per_embodiment"][e] for e in embs], n_fleet, 0.0, "fedavg", "FedAvg"),
+            (loc and loc.get("per_robot_success", [])[: len(embs)], n_local, w, "local", "Local only")]
+    for vals, n, dx, key, lab in bars:
+        if not vals:
+            continue
+        ci = np.array([wilson_interval(int(round(v * n)), n) for v in vals])
+        yerr = np.array([np.maximum(0, np.array(vals) - ci[:, 0]), np.maximum(0, ci[:, 1] - np.array(vals))])
+        ax.bar(x + dx, vals, w * 0.92, color=C[key], label=f"{lab} (n={n}/body)", yerr=yerr,
+               error_kw={"elinewidth": 0.8, "capsize": 1.5, "ecolor": "#555555"})
     ax.set_xticks(x)
     ax.set_xticklabels([e.replace("+", "\n") for e in embs], fontsize=7)
     ax.set_ylabel("Success rate")
-    ax.set_ylim(0, 1.05)
-    ax.set_title("Embodiment heterogeneity: 7 robots, 7 bodies, one shared policy")
-    ax.legend(loc="lower right", ncol=3)
+    ax.set_ylim(0, 1.12)
+    ax.grid(axis="x", visible=False)
+    ax.set_title("Embodiment heterogeneity: 7 robots, 7 bodies, one shared policy (per body, 95% CI)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3)
     fig.tight_layout()
     fig.savefig(FIG / "fig4_embodiment.png")
     plt.close(fig)
