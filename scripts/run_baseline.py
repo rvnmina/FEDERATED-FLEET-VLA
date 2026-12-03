@@ -8,16 +8,24 @@ floor that a trained policy has to beat.
 Example
 -------
     python -m scripts.run_baseline --config configs/single_robot.yaml
+
+Fleet baselines (Day 10) - pool every robot's data and train one model
+(the centralised ceiling), or let every robot train alone (the floor):
+
+    python -m scripts.run_baseline --config configs/fleet_8.yaml --centralised
+    python -m scripts.run_baseline --config configs/fleet_8.yaml --local
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
+import src.utils.headless  # noqa: F401
 from src.fleet.simulator import RobotSim
 from src.utils.config import RunConfig
 from src.utils.instrument import RunLogger
@@ -60,7 +68,19 @@ def main() -> None:
     parser.add_argument("--config", required=True, help="YAML config path")
     parser.add_argument("--n-episodes", type=int, help="override config")
     parser.add_argument("--seed", type=int, help="override config")
+    fleet = parser.add_mutually_exclusive_group()
+    fleet.add_argument("--centralised", action="store_true", help="fleet config: pooled-data ceiling")
+    fleet.add_argument("--local", action="store_true", help="fleet config: every robot alone")
     args = parser.parse_args()
+
+    if args.centralised or args.local:
+        from scripts import run_fedavg
+        sys.argv = ["run_fedavg", "--config", args.config,
+                    "--algorithm", "centralised" if args.centralised else "local"]
+        if args.seed is not None:
+            sys.argv += ["--seed", str(args.seed)]
+        run_fedavg.main()
+        return
 
     cfg = RunConfig.from_yaml(args.config)
     if args.n_episodes is not None:
