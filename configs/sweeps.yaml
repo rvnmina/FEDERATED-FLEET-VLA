@@ -1,0 +1,65 @@
+# Every experiment in the paper. Each one starts from `base`, applies its
+# `fixed` overrides, then runs one job per value in `vary` x algorithm x seed.
+#
+#   python -m scripts.run_experiments                  # all of them (~1 h on 4 cores)
+#   python -m scripts.run_experiments --only bandwidth staleness
+#
+# Results land in results/runs/<experiment>/<tag>__<algorithm>__seed<k>.json and
+# the runner skips any that already exist, so an interrupted sweep resumes.
+
+base: configs/fleet_8.yaml
+seeds: [0, 1, 2]
+
+experiments:
+  # M2 - how non-IID data alone degrades learning, and what collaboration buys.
+  noniid:
+    vary: {alpha: [0.05, 0.1, 0.3, 1.0, 10.0, null]}
+    algorithms: [fedavg, fedprox, centralised, local]
+    fixed: {prox_mu: 0.01}
+
+  # M3 axis 1 - bandwidth: top-k sparsification with error feedback.
+  bandwidth:
+    vary: {topk_density: [1.0, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001]}
+  bandwidth_no_ef:
+    fixed: {error_feedback: false}
+    vary: {topk_density: [0.1, 0.03, 0.01, 0.003]}
+  quantise:
+    vary: {value_bits: [32, 16, 8]}
+
+  # M3 axis 2 - staleness, naive and discounted.
+  staleness:
+    vary: {max_delay: [0, 1, 2, 4, 8]}
+  staleness_discounted:
+    fixed: {staleness_beta: 0.5}
+    vary: {max_delay: [1, 2, 4, 8]}
+
+  # M3 axis 3 - node dropout, independent and connectivity-biased.
+  dropout:
+    vary: {dropout_p: [0.0, 0.25, 0.5, 0.75, 0.9]}
+  dropout_biased:
+    fixed: {dropout_mode: biased}
+    vary: {dropout_p: [0.25, 0.5]}
+
+  # M3 axis 4 - energy: training budget per round, and inference chunking.
+  energy:
+    fixed: {compute_spread: 0.5}
+    vary: {compute_fraction: [1.0, 0.5, 0.25, 0.1, 0.05]}
+  chunking:
+    vary: {n_action_steps: [1, 2, 4, 8]}
+
+  # M2 - embodiment heterogeneity: same body vs 7 different bodies.
+  embodiment:
+    fixed: {n_robots: 7, alpha: null, eval_episodes: 56}
+    vary: {embodiment_mode: [same, mixed]}
+    algorithms: [fedavg, centralised, local]
+
+  # M2 - fleet size (Day 11 vs Day 13).
+  fleet_size:
+    vary: {n_robots: [4, 8, 16]}
+    algorithms: [fedavg, centralised]
+
+  # Convergence curves for the headline comparison.
+  curves:
+    fixed: {eval_every: 5}
+    vary: {alpha: [0.3]}
+    algorithms: [fedavg, centralised]
