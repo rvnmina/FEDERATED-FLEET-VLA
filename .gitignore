@@ -58,3 +58,6 @@ mlruns/
 *.blg
 *.fdb_latexmk
 *.fls
+
+# MuJoCo runtime warnings
+MUJOCO_LOG.TXT
