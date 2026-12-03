@@ -1,0 +1,25 @@
+# 8-robot fleet, moderate spatial non-IID (alpha = 0.3), ideal network.
+# This is the base every sweep in configs/sweeps.yaml starts from.
+#   python -m scripts.run_fedavg --config configs/fleet_8.yaml
+name: fleet_8
+algorithm: fedavg
+seed: 0
+
+n_robots: 8
+alpha: 0.3
+episodes_per_robot: 25
+embodiment_mode: same
+half_width: 0.15
+
+chunk: 8
+hidden: 256
+depth: 2
+
+rounds: 40
+local_epochs: 2.0
+batch_size: 64
+lr: 0.001
+
+eval_episodes: 48
+eval_horizon: 100
+n_action_steps: 1

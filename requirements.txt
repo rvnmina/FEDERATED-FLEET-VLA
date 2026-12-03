@@ -34,6 +34,9 @@ termcolor==3.3.0
 tqdm==4.70.1
 pynput==1.8.2
 
+# Figures (scripts/make_figures.py)
+matplotlib==3.11.2
+
 # Testing / lint
 pytest==9.1.1
 ruff>=0.4
