@@ -15,7 +15,7 @@ Federated learning across a simulated fleet of heterogeneous robots, with a cont
 
 **What the study found**
 
-1. **Collaboration pays most when data is most skewed, and FedAvg collects it.** Robots training alone fall from 81–85 % (α ≥ 1) to 60 % [55, 65] at α = 0.05; FedAvg stays at 90–97 % at every α, with no detectable gap to the pooled-data ceiling. FedProx (μ = 0.01) never beat FedAvg. ([fig1](benchmarks/figures/fig1_noniid.png))
+1. **Collaboration pays most when data is most skewed, and FedAvg collects it.** Robots training alone fall from 81–85 % (α ≥ 1) to 60 % [55, 65] at α = 0.05; FedAvg stays at 90–97 % at every α, within the run-to-run spread of the pooled-data ceiling itself (83–100 %). FedProx (μ = 0.01) never beat FedAvg. ([fig1](benchmarks/figures/fig1_noniid.png))
 2. **Two constraints break learning; both have a one-line fix.**
    * *Staleness*: naive asynchronous FedAvg holds to a delay of 2 rounds (88 %) and then collapses: 59 % [51, 67] at 4, 14 % [9, 20] at 8. Discounting stale updates by (1+τ)^−0.5 *with the step normalised by Σ n_k* restores 90 % and 100 % [97, 100]. The usual normalisation by the discounted weights cancels the discount and fixes nothing.
    * *Sparsification without error feedback*: 14 % at 1 % density and 0 % at 0.3 %. With error feedback the same payloads give 83 % and 80 %.
