@@ -1,0 +1,25 @@
+# 7 robots, 7 different bodies (4 arms x 3 grippers), every zone equally
+# likely: the only heterogeneity is embodiment.
+#   python -m scripts.run_fedavg --config configs/fleet_7_mixed.yaml
+name: fleet_7_mixed
+algorithm: fedavg
+seed: 0
+
+n_robots: 7
+alpha: null
+episodes_per_robot: 25
+embodiment_mode: mixed
+half_width: 0.15
+
+chunk: 8
+hidden: 256
+depth: 2
+
+rounds: 40
+local_epochs: 2.0
+batch_size: 64
+lr: 0.001
+
+eval_episodes: 56
+eval_horizon: 100
+n_action_steps: 1
