@@ -68,5 +68,6 @@ def test_runner_end_to_end(pools, algorithm):
     res = run(cfg, train, val)
     assert 0.0 <= res["eval"]["success_rate"] <= 1.0
     assert res["final_val_loss"] > 0
+    assert res["totals"]["train_flops"] > 0  # every algorithm accounts for its training compute
     if algorithm == "fedavg":
         assert res["uplink_bytes_per_update"] < res["model"]["dense_update_bytes"]

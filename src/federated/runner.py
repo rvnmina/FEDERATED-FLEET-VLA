@@ -96,7 +96,8 @@ def run(cfg: FedConfig, pools, val_pools, verbose: bool = False) -> Dict:
         per_robot = []
         for k, d in enumerate(data):
             set_state(model, init_state)
-            local_train(model, d, cfg.rounds * full_steps[k], cfg.batch_size, cfg.lr, rng)
+            info = local_train(model, d, cfg.rounds * full_steps[k], cfg.batch_size, cfg.lr, rng)
+            totals["train_flops"] += energy.train_flops(fpf, info["samples"])
             # Each robot is judged on the whole table, for its own body.
             ev = _evaluate(model, cfg, [fleet_embs[k]], cfg.local_eval_episodes, seed_offset=k)
             per_robot.append({"robot": k, "val_loss": eval_loss(model, val), **ev})
