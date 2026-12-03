@@ -145,16 +145,21 @@ class SmolVLAWrapper:
         """
         policy = self._require_loaded()
         tokenizer = policy.model.vlm_with_expert.processor.tokenizer
-        max_len = policy.config.tokenizer_max_length  # 48
+        cfg = policy.config
 
+        # Mirrors LeRobot 0.6.1's TokenizerProcessorStep for SmolVLA:
+        # trailing newline, right padding, pad_language_to ("longest" by
+        # default), and a *bool* attention mask - an int64 mask is not what
+        # the model was trained with.
         encoded = tokenizer(
-            task + "\n",            # LeRobot appends a newline
-            padding="max_length",   # pad to max_len
-            max_length=max_len,
+            task + "\n",
+            padding=getattr(cfg, "pad_language_to", "max_length"),
+            padding_side="right",
+            max_length=cfg.tokenizer_max_length,
             truncation=True,
             return_tensors="pt",
         )
-        return encoded["input_ids"], encoded["attention_mask"]
+        return encoded["input_ids"], encoded["attention_mask"].to(torch.bool)
 
     # ── accounting ─────────────────────────────────────────────────
 

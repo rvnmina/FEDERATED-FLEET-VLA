@@ -1,5 +1,7 @@
+"""robosuite observation dict -> SmolVLA input batch (images, state, features)."""
 
 from __future__ import annotations
+from dataclasses import dataclass
 from typing import Dict, Tuple
 import numpy as np
 import torch
@@ -70,25 +72,33 @@ def observation_to_batch(
     return batch
 
 
+@dataclass
+class Feature:
+    """Stand-in for LeRobot's ``PolicyFeature`` when LeRobot is not installed."""
+
+    type: str
+    shape: Tuple[int, ...]
+
+
+def _feature(kind: str, shape: Tuple[int, ...]):
+    # LeRobot's config properties do ``ft.type is FeatureType.VISUAL``: plain
+    # dicts or strings would raise AttributeError or silently match nothing,
+    # so the real enum and dataclass must be used whenever LeRobot is present.
+    try:
+        from lerobot.configs.types import FeatureType, PolicyFeature
+    except ImportError:
+        return Feature(kind, shape)
+    return PolicyFeature(type=FeatureType(kind), shape=shape)
+
+
 def build_features(
     cameras: Tuple[str, ...],
     image_size: int,
     action_dim: int,
 ) -> Tuple[dict, dict]:
-    input_features = {}
-    for cam in cameras:
-        input_features[feature_key(cam)] = {
-            "type": "VISUAL",
-            "shape": (3, image_size, image_size),
-        }
-    input_features["observation.state"] = {
-        "type": "STATE",
-        "shape": (STATE_DIM,),
+    input_features = {
+        feature_key(cam): _feature("VISUAL", (3, image_size, image_size)) for cam in cameras
     }
-    output_features = {
-        "action": {
-            "type": "ACTION",
-            "shape": (action_dim,),
-        }
-    }
+    input_features["observation.state"] = _feature("STATE", (STATE_DIM,))
+    output_features = {"action": _feature("ACTION", (action_dim,))}
     return input_features, output_features
